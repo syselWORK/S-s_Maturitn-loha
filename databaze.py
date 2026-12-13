@@ -1,18 +1,13 @@
-# databaze.py - ukladani hry "Cesta k milionu" do MySQL databaze
-# Potrebujes: pip install mysql-connector-python
-#
-# Sem vypln svoje udaje k databazi:
+
 NASTAVENI = {
     "host": "localhost",
-    "port": 3306,
     "user": "ZDE_UZIVATEL",
     "password": "ZDE_HESLO",
-    "database": "ZDE_NAZEV_DATABAZE",
 }
 
 import mysql.connector
 
-# Sloupce, ktere se ukladaji (stejne nazvy jako ve hre)
+
 SLOUPCE = ["penize", "motor", "tarif", "magnet", "nitro", "jizdy", "vyhral"]
 
 

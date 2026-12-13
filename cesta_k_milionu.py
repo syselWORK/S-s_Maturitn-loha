@@ -1,24 +1,11 @@
-# Cesta k milionu - jednoducha taxi hra v Pythonu
-# Potrebujes: pip install pygame
-# Spusteni:   python cesta_k_milionu.py
-#
-# Vlastni auto: dej do stejne slozky obrazek "auto.png".
-# Auto na obrazku musi mirit DOPRAVA (predek vpravo).
-# Kdyz obrazek nenajde, nakresli se zlute auticko.
-
-import json
+from settings import *
 import math
 import os
 import random
 import pygame
+import databaze 
 
-# ---------------- nastaveni ----------------
-OBRAZEK_AUTA = "auto.png"
-VELIKOST_AUTA = (60, 30)        # sirka, vyska auta ve hre
-SVET = 3000                     # velikost mapy v pixelech
-CIL = 1_000_000                 # kolik penez potrebujes
-ULOZENI = "ulozeni.json"
-SIRKA, VYSKA = 1000, 700
+JMENO_HRACE = input("Zadej jméno hráče: ").strip() or "hrac"
 
 pygame.init()
 okno = pygame.display.set_mode((SIRKA, VYSKA))
@@ -27,33 +14,41 @@ hodiny = pygame.time.Clock()
 font = pygame.font.SysFont(None, 28)
 font_velky = pygame.font.SysFont(None, 56)
 
-# ---------------- obrazek auta ----------------
+
 slozka = os.path.dirname(os.path.abspath(__file__))
-cesta_obrazku = os.path.join(slozka, OBRAZEK_AUTA)
-if os.path.exists(cesta_obrazku):
-    obrazek_auta = pygame.image.load(cesta_obrazku).convert_alpha()
+car = os.path.join(slozka, OBRAZEK_AUTA)
+if os.path.exists(car):
+    obrazek_auta = pygame.image.load(car).convert_alpha()
     obrazek_auta = pygame.transform.smoothscale(obrazek_auta, VELIKOST_AUTA)
 else:
     obrazek_auta = pygame.Surface(VELIKOST_AUTA, pygame.SRCALPHA)
     pygame.draw.rect(obrazek_auta, (255, 201, 40), (0, 0, *VELIKOST_AUTA), border_radius=8)
-    pygame.draw.rect(obrazek_auta, (30, 40, 60), (38, 4, 12, 22), border_radius=3)  # predni sklo
-    pygame.draw.rect(obrazek_auta, (30, 40, 60), (8, 4, 8, 22), border_radius=3)    # zadni sklo
+    pygame.draw.rect(obrazek_auta, (30, 40, 60), (38, 4, 12, 22), border_radius=3)  # předek 
+    pygame.draw.rect(obrazek_auta, (30, 40, 60), (8, 4, 8, 22), border_radius=3)    
 
-# ---------------- ulozeni hry ----------------
+# data base prefire
 hra = {"penize": 0, "motor": 0, "tarif": 0, "magnet": 0, "nitro": 0, "jizdy": 0, "vyhral": False}
+databaze_funguje = True
 try:
-    with open(os.path.join(slozka, ULOZENI)) as f:
-        hra.update(json.load(f))
-except (OSError, ValueError):
-    pass
+    databaze.vytvor_tabulku()
+    ulozena = databaze.nacti(JMENO_HRACE)
+    if ulozena:
+        hra.update(ulozena)
+        print(f"Vítej zpět, {JMENO_HRACE}! Máš {hra['penize']} Kč.")
+    else:
+        print(f"Nový hráč {JMENO_HRACE}, začínáš od nuly.")
+except Exception as chyba:
+    databaze_funguje = False
+    print("Nepodařilo se připojit k databázi, hra se nebude ukládat:", chyba)
 
 
 def uloz():
+    if not databaze_funguje:
+        return
     try:
-        with open(os.path.join(slozka, ULOZENI), "w") as f:
-            json.dump(hra, f)
-    except OSError:
-        pass
+        databaze.uloz(JMENO_HRACE, hra)
+    except Exception as chyba:
+        print("Chyba při ukládání:", chyba)
 
 
 def nasobic():
@@ -91,7 +86,7 @@ def kup(index):
         uloz()
 
 
-# ---------------- herni objekty ----------------
+
 auto = {"x": SVET / 2, "y": SVET / 2, "uhel": 0.0, "v": 0.0, "nitro": 1.0}
 penize_na_zemi = [{"x": p[0], "y": p[1]} for p in (nahodne_misto() for _ in range(50))]
 JMENA = ["Pan Novák", "Paní Dvořáková", "Turistka", "Student", "Babička s dortem",
@@ -108,15 +103,38 @@ def nova_zakazka():
 
 zakazka = nova_zakazka()
 
-# stromy a cesty jen pro ozdobu (da se pres ne jezdit)
+
 random.seed(7)
 stromy = [nahodne_misto() for _ in range(120)]
+rybniky = [(*nahodne_misto(), random.randint(60, 130), random.randint(40, 80)) for _ in range(12)]
+
+
+DLAZDICE = 256
+trava = pygame.Surface((DLAZDICE, DLAZDICE))
+trava.fill((92, 158, 78))
+for _ in range(60):
+    odstin = random.choice([(84, 148, 70), (100, 168, 84), (78, 138, 66)])
+    pygame.draw.circle(trava, odstin, (random.randint(0, DLAZDICE), random.randint(0, DLAZDICE)), random.randint(6, 22))
+for _ in range(14):
+    kx, ky = random.randint(4, DLAZDICE - 4), random.randint(4, DLAZDICE - 4)
+    pygame.draw.circle(trava, random.choice([(255, 240, 120), (255, 255, 255), (240, 130, 170)]), (kx, ky), 3)
 random.seed()
 
 
 def kresli_svet(kam_x, kam_y):
-    okno.fill((76, 140, 70))  # trava
-    # cesty kazdych 400 px
+    okno.fill((20, 60, 30))  
+    
+    zx = -int(kam_x) % DLAZDICE - DLAZDICE
+    zy = -int(kam_y) % DLAZDICE - DLAZDICE
+    for x in range(zx, SIRKA, DLAZDICE):
+        for y in range(zy, VYSKA, DLAZDICE):
+            okno.blit(trava, (x, y))
+    
+    for rx, ry, sx, sy in rybniky:
+        pygame.draw.ellipse(okno, (194, 178, 128), (rx - kam_x - sx - 8, ry - kam_y - sy - 8, 2 * sx + 16, 2 * sy + 16))
+        pygame.draw.ellipse(okno, (70, 140, 200), (rx - kam_x - sx, ry - kam_y - sy, 2 * sx, 2 * sy))
+        pygame.draw.ellipse(okno, (120, 180, 230), (rx - kam_x - sx / 2, ry - kam_y - sy / 2, sx / 2, sy / 3))
+   
     for i in range(0, SVET + 1, 400):
         x = i - kam_x
         y = i - kam_y
@@ -129,7 +147,7 @@ def kresli_svet(kam_x, kam_y):
     for sx, sy in stromy:
         pygame.draw.circle(okno, (40, 95, 40), (sx - kam_x, sy - kam_y), 18)
         pygame.draw.circle(okno, (60, 125, 55), (sx - kam_x - 5, sy - kam_y - 5), 9)
-    # okraj mapy
+    # okraj
     pygame.draw.rect(okno, (20, 20, 20), (-kam_x, -kam_y, SVET, SVET), 6)
 
 
@@ -158,7 +176,7 @@ def kresli_garaz():
     okno.blit(font.render("Stiskni číslo pro nákup, G pro návrat", True, (200, 200, 200)), (100, 450))
 
 
-# ---------------- hlavni smycka ----------------
+
 garaz = False
 vzdalenost = 0
 bezi = True
@@ -184,13 +202,13 @@ while bezi:
         doprava = k[pygame.K_RIGHT] or k[pygame.K_d]
         turbo = hra["nitro"] and (k[pygame.K_LSHIFT] or k[pygame.K_RSHIFT]) and plyn and auto["nitro"] > 0.02
 
-        # nitro se vybiji a dobiji
+        
         if turbo:
             auto["nitro"] = max(0, auto["nitro"] - dt * 0.45)
         else:
             auto["nitro"] = min(1, auto["nitro"] + dt * 0.12)
 
-        # jizda
+        
         nejvic = max_rychlost() * (1.55 if turbo else 1)
         if plyn:
             auto["v"] += (900 if turbo else 520) * dt
@@ -206,13 +224,13 @@ while bezi:
 
         auto["x"] += math.cos(auto["uhel"]) * auto["v"] * dt
         auto["y"] += math.sin(auto["uhel"]) * auto["v"] * dt
-        # naraz do okraje mapy
+       
         if not 20 < auto["x"] < SVET - 20 or not 20 < auto["y"] < SVET - 20:
             auto["x"] = max(20, min(SVET - 20, auto["x"]))
             auto["y"] = max(20, min(SVET - 20, auto["y"]))
             auto["v"] *= -0.3
 
-        # sbirani penez
+        
         dosah_magnetu = 30 + hra["magnet"] * 55
         for p in penize_na_zemi:
             d = math.dist((p["x"], p["y"]), (auto["x"], auto["y"]))
@@ -225,7 +243,7 @@ while bezi:
                 texty.append([p["x"], p["y"], "+" + penize_text(hodnota), (61, 220, 132), 1.5])
                 p["x"], p["y"] = nahodne_misto()
 
-        # zakaznici
+        # quests 
         vzdalenost = math.dist((zakazka["x"], zakazka["y"]), (auto["x"], auto["y"]))
         if zakazka["stav"] == "vezu":
             zakazka["cas"] += dt
@@ -255,7 +273,7 @@ while bezi:
             t[4] -= dt
         texty = [t for t in texty if t[4] > 0]
 
-    # ---------------- kresleni ----------------
+    
     kam_x = auto["x"] - SIRKA / 2
     kam_y = auto["y"] - VYSKA / 2
     kresli_svet(kam_x, kam_y)
@@ -270,7 +288,7 @@ while bezi:
     otocene = pygame.transform.rotate(obrazek_auta, -math.degrees(auto["uhel"]))
     okno.blit(otocene, otocene.get_rect(center=(SIRKA / 2, VYSKA / 2)))
 
-    # sipka k cili
+    
     if vzdalenost > 160:
         u = math.atan2(zakazka["y"] - auto["y"], zakazka["x"] - auto["x"])
         sx, sy = SIRKA / 2 + math.cos(u) * 70, VYSKA / 2 + math.sin(u) * 70
@@ -282,7 +300,7 @@ while bezi:
     for x, y, txt, b, _ in texty:
         okno.blit(font.render(txt, True, b), (x - kam_x - 40, y - kam_y))
 
-    # HUD
+
     okno.blit(font_velky.render(penize_text(hra["penize"]), True, (255, 201, 40)), (15, 12))
     pygame.draw.rect(okno, (60, 60, 60), (15, 60, 300, 10), border_radius=5)
     pygame.draw.rect(okno, (61, 220, 132), (15, 60, 300 * min(1, hra["penize"] / CIL), 10), border_radius=5)
